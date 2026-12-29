@@ -1,0 +1,15 @@
+.env*
+!.env.example
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+__pycache__/
+.venv/
+.DS_Store
+openrouter_api_key
+*.pem
+*.key
+.kube/
+kubeconfig
+*.kubeconfig

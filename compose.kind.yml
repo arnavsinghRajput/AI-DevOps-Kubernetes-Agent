@@ -1,0 +1,10 @@
+services:
+  backend:
+    user: "${AGENT_UID:-10001}"
+    build:
+      args:
+        KUBECTL_VERSION: v1.37.0
+    networks: [default, kind]
+networks:
+  kind:
+    external: true

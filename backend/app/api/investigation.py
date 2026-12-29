@@ -1,0 +1,27 @@
+from threading import Lock
+
+from fastapi import APIRouter, HTTPException, Request, Response
+
+from app.ai.analyzer import analyze
+from app.core.config import settings
+from app.services.investigation import investigate
+
+router = APIRouter()
+busy = Lock()
+
+
+@router.post("/investigate")
+def collect(request: Request, response: Response):
+    if request.headers.get("origin") not in (None, settings.frontend_origin, str(request.base_url).rstrip("/")):
+        raise HTTPException(403, "Unexpected browser origin")
+    if not busy.acquire(blocking=False):
+        raise HTTPException(429, "Investigation already running")
+    try:
+        result = investigate()
+        result.update(analyze(result))
+        response.headers["Cache-Control"] = "no-store"
+        if result["status"] == "error":
+            response.status_code = 503
+        return result
+    finally:
+        busy.release()

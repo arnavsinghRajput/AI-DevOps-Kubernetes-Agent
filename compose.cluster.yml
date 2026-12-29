@@ -1,0 +1,11 @@
+services:
+  backend:
+    environment:
+      KUBECONFIG_PATH: /run/kube/config
+    volumes:
+      - type: bind
+        source: ${KUBECONFIG_PATH:?Set KUBECONFIG_PATH to an absolute host file path}
+        target: /run/kube/config
+        read_only: true
+        bind:
+          create_host_path: false
