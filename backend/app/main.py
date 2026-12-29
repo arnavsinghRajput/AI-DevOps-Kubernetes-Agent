@@ -20,6 +20,7 @@ app = FastAPI(title="AI Kubernetes Agent", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.frontend_origin],
+    allow_headers=["Authorization"],
     allow_methods=["GET", "POST"],
 )
 app.include_router(router)

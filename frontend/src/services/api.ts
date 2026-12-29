@@ -13,3 +13,15 @@ export async function getHealth() {
   }
   return data;
 }
+
+export async function investigate(id: string, token: string) {
+  const { data } = await api.post("/investigate", null, {
+    params: { run_id: id },
+    headers: { Authorization: "Bearer " + token },
+    timeout: 210000,
+  });
+  if (!data?.status || data.run_id !== id || !data.investigation) {
+    throw new Error("The server returned an incomplete response.");
+  }
+  return data;
+}

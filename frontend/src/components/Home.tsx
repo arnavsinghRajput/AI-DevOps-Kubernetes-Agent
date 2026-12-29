@@ -1,34 +1,105 @@
 "use client";
-
-import { useState } from "react";
-import { useHealth } from "@/hooks/useHealth";
+import { useEffect, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { db } from "@/services/supabase";
+import Dashboard from "./Dashboard";
 
 export default function Home() {
-  const health = useHealth();
-  const [showHint, setShowHint] = useState(false);
-  const status = health.isPending ? "Checking…" : health.isError ? "Unavailable" : "Ready";
-
+  const [session, setSession] = useState<Session | null | undefined>();
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!db) return;
+    const { data } = db.auth.onAuthStateChange((_, next) => {
+      setSession(next);
+      setNotice("");
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
   return (
-    <main className="grid min-h-screen place-items-center bg-slate-50 px-5 text-center text-slate-950">
-      <section className="w-full max-w-xl rounded-3xl border border-slate-200 bg-white px-6 py-14 shadow-sm">
-        <svg aria-hidden="true" viewBox="0 0 64 64" className="mx-auto mb-7 size-16 rounded-2xl bg-blue-600" fill="none" stroke="white" strokeWidth="3">
-          <path d="M32 18 16 45h32zM32 18v16m0 0-16 11m16-11 16 11"/>
-          {[ [32,18], [16,45], [48,45], [32,34] ].map(([x,y]) =>
-            <circle key={y*64+x} cx={x} cy={y} r="5" fill="#2563eb" />
+    <>
+      <header>
+        <nav>
+          <strong>
+            <span className="mark">⬡</span> AI Kubernetes Agent
+          </strong>
+          {session && (
+            <button
+              className="secondary"
+              onClick={async () => {
+                const { error } = await db!.auth.signOut({ scope: "local" });
+                if (error) setNotice("Could not sign out. Please retry.");
+              }}
+            >
+              Sign out
+            </button>
           )}
-        </svg>
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">AI Kubernetes Agent</h1>
-        <p className="mt-3 text-slate-600">Troubleshoot Kubernetes with AI</p>
-        <button className="mt-8 cursor-pointer rounded-xl bg-blue-600 px-7 py-3 font-medium text-white hover:bg-blue-700" onClick={() => setShowHint(true)}>
-          Investigate Cluster
-        </button>
-        {showHint && <p role="status" className="mt-4 text-sm text-slate-600">Cluster investigation is coming soon. No cluster was accessed.</p>}
-        <p role="status" className="mt-7 text-sm text-slate-600">
-          <span className={health.isSuccess ? "text-emerald-600" : "text-amber-600"}>● </span>
-          System Status: {status}
-          {health.isError && <button className="ml-3 underline" onClick={() => health.refetch()}>Retry</button>}
-        </p>
-      </section>
-    </main>
+        </nav>
+      </header>
+      {session ? (
+        <>
+          <div role="alert">{notice}</div>
+          <Dashboard key={session.user.id} session={session} />
+        </>
+      ) : (
+        <main className="login">
+          <section>
+            <small>WORKSPACE ACCESS</small>
+            <h1>Sign in</h1>
+            <p>Troubleshoot Kubernetes with AI</p>
+            {!db ? (
+              <p>Supabase configuration is missing.</p>
+            ) : session === undefined ? (
+              <p>Checking session…</p>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const fields = new FormData(e.currentTarget);
+                  setBusy(true);
+                  setNotice("");
+                  try {
+                    const { error } = await db!.auth.signInWithPassword({
+                      email: String(fields.get("email")),
+                      password: String(fields.get("password")),
+                    });
+                    if (error)
+                      setNotice(
+                        "Sign-in failed. Check your credentials and connection.",
+                      );
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                <label>
+                  Email address
+                  <input
+                    type="email"
+                    name="email"
+                    autoComplete="email"
+                    required
+                  />
+                </label>
+                <label>
+                  Password
+                  <input
+                    type="password"
+                    name="password"
+                    autoComplete="current-password"
+                    required
+                  />
+                </label>
+                <button disabled={busy}>
+                  {busy ? "Signing in…" : "Sign in →"}
+                </button>
+                <p role="alert">{notice}</p>
+                <p>Use the email and password for your agent account.</p>
+              </form>
+            )}
+          </section>
+        </main>
+      )}
+    </>
   );
 }

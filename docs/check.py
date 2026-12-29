@@ -14,7 +14,7 @@ with urlopen(request, timeout=10) as response:
 
 with urlopen(origin, timeout=10) as response:
     page = response.read().decode()
-    for label in ("AI Kubernetes Agent", "Investigate Cluster", "System Status"):
+    for label in ("AI Kubernetes Agent", "Sign in"):
         assert label in page, label
 
 print("Health response, CORS and homepage passed.")

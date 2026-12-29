@@ -6,6 +6,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.services.history import authenticate
 from app.kubernetes.pods import inspect_pods
 
 from app.core.config import settings
@@ -23,6 +24,8 @@ def pod(reason):
 
 class InvestigationTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(app.dependency_overrides, {authenticate: lambda: {}}))
+        self.enterContext(patch("app.services.history.History.write", return_value=True))
         self.enterContext(patch.object(settings, "openrouter_model", ""))
 
     def test_statuses(self):

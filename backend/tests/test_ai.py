@@ -9,6 +9,7 @@ from pydantic import SecretStr
 from app.ai.analyzer import analyze
 from app.core.config import settings
 from app.main import app
+from app.services.history import authenticate
 
 
 def sample():
@@ -29,6 +30,8 @@ def response(content, code=200):
 
 class AITests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(app.dependency_overrides, {authenticate: lambda: {}}))
+        self.enterContext(patch("app.services.history.History.write", return_value=True))
         self.enterContext(patch.object(settings, "openrouter_api_key", SecretStr("test")))
         self.enterContext(patch.object(settings, "openrouter_model", "model"))
         self.enterContext(patch("app.ai.client.time.sleep"))

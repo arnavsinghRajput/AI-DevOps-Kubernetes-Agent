@@ -7,14 +7,18 @@ from app.kubernetes.pods import inspect_pods
 from app.kubernetes.probes import inspect_probes
 
 
-def investigate():
+def investigate(progress=lambda stage: None):
     client = Kubectl()
     pods = client.items("pods")
     pod_report = inspect_pods(pods) if pods is not None else None
+    progress(1)
     logs = collect_logs(client, pod_report["problematic_pods"]) if pod_report else None
+    progress(2)
     events = client.items("events")
     event_report = analyze_events(events) if events is not None else None
+    progress(3)
     deployments = client.items("deployments")
+    progress(4)
     services = client.items("services")
     slices = client.items("endpointslices.discovery.k8s.io")
     network = inspect_network(services, pods, slices, event_report or {}, logs or {})

@@ -24,8 +24,19 @@ If a port is busy, stop the other app using port 3000 or 8000 and retry.
 
 ## Settings
 
-Defaults work on a fresh checkout with Docker Compose 2.24 or newer.
-The optional backend/.env file follows backend/.env.example. Leave the model or key blank for evidence-only mode. Never put secrets in frontend variables.
+Use Docker Compose 2.24 or newer. Before building, configure Supabase:
+1. Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in backend/.env.
+2. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+   in the repository root .env for Docker builds or frontend/.env.local for npm.
+3. Review and apply the migration in supabase/migrations to enable history
+   and Realtime. It stores progress and diagnosis under the signed-in user's
+   ID with row-level security. Raw evidence is excluded from history.
+4. Sign in with a Supabase Auth email/password user from this project.
+   Every registered user of this project can investigate the same cluster.
+   Restrict registration to trusted operators before allowing access.
+   Keep the API on localhost. The dashboard has no public sign-up form.
+
+The backend/.env file follows backend/.env.example. Leave the model or key blank for evidence-only mode. Never put secrets in frontend variables.
 
 Next.js reads frontend/.env.local for development outside Docker. Compose
 uses the same default API address. To change it for a Docker build, set
@@ -41,13 +52,13 @@ Set FRONTEND_ORIGIN in backend/.env if the browser origin changes.
 - docs contains the smoke test. prompts is reserved for future instructions.
 
 Investigations run only on request. This version has no cluster
-watcher, authentication or database dependency.
+watcher. FastAPI verifies the bearer token through Supabase Auth before collecting evidence.
 
 ## Step 02 — Collect Kubernetes evidence
 
 The backend includes kubectl v1.35.0. The default Compose stack has no cluster
 credentials. A request without cluster access returns HTTP 503 with errors.
-The homepage button remains a placeholder. Use the API directly for this step.
+Use Investigate Cluster on the signed-in dashboard. Unauthenticated requests return 401.
 
 ### Connect a cluster
 
@@ -64,7 +75,7 @@ From the project directory, replace the example path with your file location.
 ```sh
 export KUBECONFIG_PATH="$HOME/.kube/agent-readonly"
 docker compose -f docker-compose.yml -f compose.cluster.yml up --build -d
-curl -sS -X POST http://localhost:8000/investigate | python3 -m json.tool
+# Open http://localhost:3000 and click Investigate Cluster.
 ```
 
 The override mounts just that file read-only. To disconnect, run
@@ -96,7 +107,7 @@ or after restarting with the default Compose file.
 
 ```sh
 sh infra/kind/connect.sh
-curl -sS -X POST http://localhost:8000/investigate | python3 -m json.tool
+# Open http://localhost:3000 and click Investigate Cluster.
 ```
 
 The script replaces only the dedicated file
