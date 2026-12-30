@@ -12,6 +12,7 @@ api = TestClient(app)
 
 class DashboardTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(settings, "insforge_url", ""))
         self.enterContext(patch.object(settings, "supabase_url", "https://example.test"))
         self.enterContext(patch.object(settings, "supabase_publishable_key", "public"))
         self.get = self.enterContext(patch("app.services.history.httpx.get"))
@@ -47,3 +48,28 @@ class DashboardTests(unittest.TestCase):
         result = api.post("/investigate", headers=self.headers)
         self.assertEqual(result.status_code, 200)
         self.assertFalse(result.json()["history_saved"])
+
+    @patch("app.api.investigation.analyze", return_value={"diagnosis": None})
+    @patch("app.kubernetes.executor.Kubectl.items", return_value=[])
+    def test_insforge_session_and_history(self, items, analyze):
+        settings.insforge_url = "https://forge.test/"
+        self.get.return_value = httpx.Response(
+            200, json={"user": {"id": "owner"}},
+            request=httpx.Request("GET", "https://forge.test"),
+        )
+        result = api.post("/investigate", headers=self.headers)
+        self.assertTrue(result.json()["history_saved"])
+        self.get.assert_called_once_with("https://forge.test/api/auth/sessions/current",
+                                         headers=self.headers, timeout=6)
+        for call in self.write.call_args_list:
+            self.assertEqual(call.args[1], "https://forge.test/api/database/records/agent_investigations")
+            self.assertNotIn("apikey", call.kwargs["headers"])
+            self.assertEqual(call.kwargs["headers"]["Authorization"], "Bearer example")
+        self.assertEqual(self.write.call_args.kwargs["params"], {"id": "eq." + result.json()["run_id"]})
+
+    @patch("app.api.investigation.investigate")
+    def test_insforge_rejects_missing_user(self, investigate):
+        settings.insforge_url = "https://forge.test"
+        self.assertEqual(api.post("/investigate", headers=self.headers).status_code, 403)
+        investigate.assert_not_called()
+        self.write.assert_not_called()

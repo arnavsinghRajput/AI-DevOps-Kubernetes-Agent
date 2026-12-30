@@ -11,16 +11,22 @@ def authenticate(authorization: str = Header(default="")):
     scheme, _, token = authorization.partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
         raise HTTPException(401, "Sign in to investigate.")
-    if not settings.supabase_url or not settings.supabase_publishable_key:
-        raise HTTPException(503, "Supabase is not configured.")
-    headers = {"apikey": settings.supabase_publishable_key, "Authorization": "Bearer " + token}
+    if not settings.insforge_url and not (settings.supabase_url and settings.supabase_publishable_key):
+        raise HTTPException(503, "Authentication is not configured.")
+    headers = {"Authorization": "Bearer " + token}
+    if settings.insforge_url:
+        endpoint = settings.insforge_url.rstrip("/") + "/api/auth/sessions/current"
+    else:
+        headers["apikey"] = settings.supabase_publishable_key
+        endpoint = settings.supabase_url + "/auth/v1/user"
     try:
-        response = httpx.get(settings.supabase_url + "/auth/v1/user", headers=headers, timeout=6)
+        response = httpx.get(endpoint, headers=headers, timeout=6)
         if response.status_code in (401, 403):
             raise HTTPException(401, "Session expired. Sign in again.")
         response.raise_for_status()
-        user = response.json()
-        if not user.get("id") or user.get("is_anonymous"):
+        payload = response.json()
+        user = payload.get("user") if settings.insforge_url and isinstance(payload, dict) else payload
+        if not isinstance(user, dict) or not user.get("id") or user.get("is_anonymous"):
             raise HTTPException(403, "A registered account is required.")
     except (httpx.HTTPError, ValueError):
         raise HTTPException(503, "Unable to verify sign-in.") from None
@@ -31,7 +37,9 @@ class History:
     def __init__(self, headers, run_id: UUID):
         self.headers = headers
         self.id = str(run_id)
-        self.url = settings.supabase_url + "/rest/v1/agent_investigations"
+        base = (settings.insforge_url.rstrip("/") + "/api/database/records"
+                if settings.insforge_url else settings.supabase_url + "/rest/v1")
+        self.url = base + "/agent_investigations"
         self.active = self.write("POST", {"id": self.id})
 
     def write(self, method, data):

@@ -24,7 +24,19 @@ If a port is busy, stop the other app using port 3000 or 8000 and retry.
 
 ## Settings
 
-Use Docker Compose 2.24 or newer. Before building, configure Supabase:
+Use Docker Compose 2.24 or newer. Configure one provider before building.
+
+### InsForge dashboard
+
+1. Use a dedicated InsForge project. Enable email and password login, create a confirmed operator account and restrict public registration. Every signed-in operator can inspect the same cluster.
+2. In Realtime, create the channel pattern `investigations:%`. Run [dashboard.sql](insforge/dashboard.sql) once in the SQL editor. Check that no other permissive channel policy grants broader access. The trigger sends a run ID only; the dashboard reads the latest ten rows under the user’s own session. Raw cluster evidence is not saved.
+3. Set `INSFORGE_URL` in `backend/.env` to the project base URL without `/api`. Set `NEXT_PUBLIC_INSFORGE_URL` to the same URL and `NEXT_PUBLIC_INSFORGE_ANON_KEY` to the public anon key in the root `.env` for Compose or `frontend/.env.local` for npm. Never use an admin key here. Allow the frontend origin in InsForge.
+4. Rebuild both services, sign in and choose **Investigate Cluster**. Open a second tab to check live updates, reload to verify session and history, then sign in as another operator to verify isolation. The model and Kubernetes setup below are unchanged.
+
+### Existing Supabase installations
+
+Leave the InsForge variables empty to keep the existing provider. Accounts and history are not copied between projects.
+
 1. Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in backend/.env.
 2. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
    in the repository root .env for Docker builds or frontend/.env.local for npm.
@@ -53,7 +65,7 @@ Set FRONTEND_ORIGIN in backend/.env if the browser origin changes.
 - docs contains the smoke test. prompts is reserved for future instructions.
 
 Investigations run only on request. This version has no cluster
-watcher. FastAPI verifies the bearer token through Supabase Auth before collecting evidence.
+watcher. FastAPI verifies the bearer token through the configured authentication provider before collecting evidence.
 
 ## Step 02 — Collect Kubernetes evidence
 
@@ -96,7 +108,7 @@ from events and logs only. Selector checks compare labels within a namespace.
 Service existence describes the discovered inventory. No expected service list
 or active DNS probe is assumed.
 
-Keep this unauthenticated API on localhost. Filtering cannot remove all secrets
+Keep this API on localhost. Filtering cannot remove all secrets
 from logs and events. Review results before sharing them.
 
 ### Reconnect the local Kind demo cluster

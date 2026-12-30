@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
+import { forge } from "@/services/insforge";
+type Session = { user: { id: string }; access_token?: string };
 import axios from "axios";
 import { db } from "@/services/supabase";
 import { investigate } from "@/services/api";
@@ -30,10 +31,11 @@ function Finding({ value: d }: { value: Diagnosis }) {
         <b>{d.confidence}% confidence</b>
       </div>
       <h2>{d.root_cause}</h2>
+      <h3>Explanation</h3>
       <p>{d.explanation}</p>
       <h3>Suggested fix</h3>
       <p>{d.fix}</p>
-      {d.kubectl_command && <pre>{d.kubectl_command}</pre>}
+      {d.kubectl_command && <><h3>kubectl command</h3><pre>{d.kubectl_command}</pre></>}
       <h3>Prevention</h3>
       <p>{d.prevention}</p>
       <p>{d.confidence_reason}</p>
@@ -53,6 +55,28 @@ export default function Dashboard({ session }: { session: Session }) {
   const [historyError, setHistoryError] = useState(false);
   const [reload, setReload] = useState(0);
   useEffect(() => {
+    if (forge) {
+      const socket = forge.realtime;
+      const channel = "investigations:" + user;
+      let stopped = false;
+      const refresh = () => setReload((v) => v + 1);
+      const offline = () => setLive(false);
+      socket.on("investigation_changed", refresh);
+      socket.on("disconnect", offline);
+      const subscribe = () => void socket.subscribe(channel).then(({ ok }) => {
+        if (!stopped) { setLive(ok); refresh(); }
+      });
+      socket.on("connect", subscribe);
+      if (socket.isConnected) subscribe();
+      else void socket.connect().catch(offline);
+      return () => {
+        stopped = true;
+        socket.off("investigation_changed", refresh);
+        socket.off("disconnect", offline);
+        socket.off("connect", subscribe);
+        socket.unsubscribe(channel);
+      };
+    }
     const client = db!;
     let disposed = false;
     const channel = client
@@ -89,7 +113,10 @@ export default function Dashboard({ session }: { session: Session }) {
   useEffect(() => {
     let stopped = false;
     async function refresh() {
-      const { data, error } = await db!
+      const { data, error } = forge
+        ? await forge.database.from("agent_investigations").select("*")
+            .eq("user_id", user).order("created_at", { ascending: false }).limit(10)
+        : await db!
         .from("agent_investigations")
         .select("*")
         .eq("user_id", user)
@@ -113,7 +140,9 @@ export default function Dashboard({ session }: { session: Session }) {
     setDiagnosis(null);
     setNotice("");
     try {
-      const data = await investigate(id, session.access_token);
+      const token = forge ? await forge.getHttpClient().getValidAccessToken() : session.access_token;
+      if (!token) { setNotice("Session expired. Sign in again."); return; }
+      const data = await investigate(id, token);
       setDiagnosis(data.diagnosis ?? null);
       setNotice(
         [
@@ -223,7 +252,7 @@ export default function Dashboard({ session }: { session: Session }) {
         <h2>Recent investigations</h2>
         {historyError ? (
           <p role="alert">
-            History unavailable. Check Supabase setup.{" "}
+            History unavailable. Check your database setup.{" "}
             <button
               className="secondary"
               onClick={() => setReload((v) => v + 1)}

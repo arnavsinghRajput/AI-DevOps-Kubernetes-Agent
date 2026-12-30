@@ -1,16 +1,29 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
+import { forge } from "@/services/insforge";
 import { db } from "@/services/supabase";
 import Dashboard from "./Dashboard";
 
 export default function Home() {
-  const [session, setSession] = useState<Session | null | undefined>();
+  const [session, setSession] = useState<{ user: { id: string }; access_token?: string } | null | undefined>();
   const [notice, setNotice] = useState("");
   const [signup, setSignup] = useState(false);
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
+    if (forge) {
+      const client = forge;
+      let disposed = false;
+      async function restore() {
+        const { data } = await client.auth.getCurrentUser();
+        if (!disposed) setSession(data?.user ? { user: data.user } : null);
+      }
+      void restore();
+      const unsubscribe = client.auth.onAuthStateChange((event) => {
+        if (event === "signedOut") setSession(null);
+      });
+      return () => { disposed = true; unsubscribe(); };
+    }
     if (!db) return;
     const { data } = db.auth.onAuthStateChange((_, next) => {
       setSession(next);
@@ -33,7 +46,8 @@ export default function Home() {
             <button
               className="secondary"
               onClick={async () => {
-                const { error } = await db!.auth.signOut({ scope: "local" });
+                const { error } = forge ? await forge.auth.signOut() : await db!.auth.signOut({ scope: "local" });
+                if (!error) setSession(null);
                 if (error) setNotice("Could not sign out. Please retry.");
               }}
             >
@@ -53,8 +67,8 @@ export default function Home() {
             <small>WORKSPACE ACCESS</small>
             <h1>{signup ? "Create account" : "Sign in"}</h1>
             <p>Troubleshoot Kubernetes with AI</p>
-            {!db ? (
-              <p>Supabase configuration is missing.</p>
+            {!db && !forge ? (
+              <p>InsForge configuration is missing.</p>
             ) : session === undefined ? (
               <p>Checking session…</p>
             ) : (
@@ -71,7 +85,11 @@ export default function Home() {
                   setNotice("");
                   setConfirmation("");
                   try {
-                    if (signup) {
+                    if (forge) {
+                      const { data, error } = await forge.auth.signInWithPassword(credentials);
+                      if (error || !data?.user) setNotice("Sign-in failed. Check your credentials and connection.");
+                      else setSession({ user: data.user });
+                    } else if (signup) {
                       const { data, error } = await db!.auth.signUp({
                         ...credentials,
                         options: { emailRedirectTo: window.location.origin },
@@ -100,7 +118,7 @@ export default function Home() {
                         );
                     }
                   } catch {
-                    setNotice("Could not reach Supabase. Please try again.");
+                    setNotice("Could not reach the sign-in service. Please try again.");
                   } finally {
                     setBusy(false);
                   }
@@ -138,7 +156,7 @@ export default function Home() {
                 </button>
                 <p role="alert">{notice}</p>
                 {confirmation && <p role="status">{confirmation}</p>}
-                <button
+                {!forge && <button
                   type="button"
                   className="secondary"
                   disabled={busy}
@@ -151,7 +169,7 @@ export default function Home() {
                   {signup
                     ? "Already have an account? Sign in"
                     : "New here? Sign up"}
-                </button>
+                </button>}
               </form>
             )}
           </section>
