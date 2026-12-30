@@ -34,7 +34,8 @@ Use Docker Compose 2.24 or newer. Before building, configure Supabase:
 4. Sign in with a Supabase Auth email/password user from this project.
    Every registered user of this project can investigate the same cluster.
    Restrict registration to trusted operators before allowing access.
-   Keep the API on localhost. The dashboard has no public sign-up form.
+   Keep the API on localhost. Select **New here? Sign up** to create an account
+   if registration is enabled. Follow the email confirmation link if prompted.
 
 The backend/.env file follows backend/.env.example. Leave the model or key blank for evidence-only mode. Never put secrets in frontend variables.
 
