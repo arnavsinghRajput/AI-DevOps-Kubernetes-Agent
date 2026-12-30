@@ -81,3 +81,12 @@ class InvestigationTests(unittest.TestCase):
             self.assertEqual(result.status_code, 503)
             self.assertIsNone(result.json()["investigation"]["pods"])
         self.assertEqual(api.get("/health").status_code, 200)
+
+    @patch("app.kubernetes.executor.Kubectl.items")
+    def test_health_requires_complete_clean_evidence(self, items):
+        running = {"metadata": meta, "status": {"phase": "Running", "containerStatuses": [
+            {"name": "worker", "ready": True, "state": {"running": {"startedAt": "now"}}}]}}
+        items.side_effect = [[running], [], [], [], []]
+        self.assertTrue(api.post("/investigate").json()["healthy"])
+        items.side_effect = [[running], [], [], [{"metadata": meta, "spec": {"selector": {"app": "wrong"}}}], []]
+        self.assertFalse(api.post("/investigate").json()["healthy"])

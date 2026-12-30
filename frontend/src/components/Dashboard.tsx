@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { forge } from "@/services/insforge";
 type Session = { user: { id: string }; access_token?: string };
-import axios from "axios";
+import { useQuery } from "@tanstack/react-query";
 import { db } from "@/services/supabase";
-import { investigate } from "@/services/api";
+import { investigate, clusters, requestError } from "@/services/api";
 import { useHealth } from "@/hooks/useHealth";
 import type { Run, Diagnosis } from "@/types/run";
 
@@ -46,6 +46,15 @@ function Finding({ value: d }: { value: Diagnosis }) {
 export default function Dashboard({ session }: { session: Session }) {
   const user = session.user.id;
   const health = useHealth();
+  const tokenForRequest = async () => forge ? forge.getHttpClient().getValidAccessToken() : session.access_token;
+  const clusterList = useQuery({
+    queryKey: ["clusters", user], retry: false, gcTime: 0,
+    queryFn: async () => clusters((await tokenForRequest()) ?? ""),
+  });
+  const [target, setTarget] = useState("");
+  const [healthy, setHealthy] = useState(false);
+  const names = clusterList.data ?? [];
+  const chosen = names.includes(target) ? target : names.length === 1 ? names[0] : "";
   const [runs, setRuns] = useState<Run[]>([]);
   const [active, setActive] = useState("");
   const [selected, setSelected] = useState("");
@@ -133,22 +142,30 @@ export default function Dashboard({ session }: { session: Session }) {
       clearInterval(timer);
     };
   }, [active, reload, user, live]);
-  async function start() {
+  async function start(context: string) {
+    if (!context || active) return;
+    setTarget(context);
+    setHealthy(false);
     const id = crypto.randomUUID();
     setActive(id);
     setSelected(id);
     setDiagnosis(null);
     setNotice("");
     try {
-      const token = forge ? await forge.getHttpClient().getValidAccessToken() : session.access_token;
+      const token = await tokenForRequest();
       if (!token) { setNotice("Session expired. Sign in again."); return; }
-      const data = await investigate(id, token);
+      const data = await investigate(id, token, context);
+      setHealthy(data.healthy && (!data.diagnosis || /^no failure observed[.!]?$/i.test(data.diagnosis.root_cause)));
       setDiagnosis(data.diagnosis ?? null);
       setNotice(
         [
-          data.status === "partial" ? "Some cluster checks failed." : "",
+          data.status === "partial" ? "Some checks failed. Verify cluster access and kubectl permissions." : "",
           !data.diagnosis
-            ? "No diagnosis was returned. Check the model configuration or retry."
+            ? data.ai_status === "not_configured"
+              ? "AI is not configured. Check the OpenRouter key and model."
+              : data.ai_status === "invalid_response"
+                ? "The AI returned an unreadable diagnosis. Please retry."
+                : "OpenRouter is unavailable. Check the model, API key and credits, then retry."
             : "",
           !data.history_saved ? "History could not be saved." : "",
         ]
@@ -156,16 +173,7 @@ export default function Dashboard({ session }: { session: Session }) {
           .join(" "),
       );
     } catch (e) {
-      setNotice(
-        axios.isAxiosError(e)
-          ? e.code === "ECONNABORTED"
-            ? "Request timed out. Check history before retrying."
-            : (e.response?.data?.detail ??
-              (e.response?.status === 503
-                ? "Cluster unreachable. Check the Kind connection."
-                : "Investigation failed. Check the API connection."))
-          : "The API returned an incomplete response.",
-      );
+      setNotice(requestError(e));
     } finally {
       setActive("");
       setReload((v) => v + 1);
@@ -189,10 +197,21 @@ export default function Dashboard({ session }: { session: Session }) {
                 : "Unavailable"}
           </p>
         </div>
-        <button onClick={start} disabled={!!active}>
-          {active ? "Investigating…" : "Investigate Cluster →"}
+        <button onClick={() => start(chosen)} disabled={!!active || !chosen}>
+          {active ? "Investigating Kubernetes Cluster…" : "Investigate Cluster →"}
         </button>
       </div>
+      <section className="clusters">
+        <div className="row">
+          <h2>Kubernetes clusters</h2>
+          <button className="link" disabled={!!active || clusterList.isFetching} onClick={() => clusterList.refetch()}>Refresh</button>
+        </div>
+        {clusterList.isPending ? <p>Loading clusters…</p> : clusterList.error ? (
+          <p role="alert">{requestError(clusterList.error)}</p>
+        ) : <p>Click a context to investigate all namespaces.</p>}
+        {names.map(name => <button key={name} className="context" aria-pressed={chosen === name}
+          disabled={!!active} onClick={() => start(name)}>{name}</button>)}
+      </section>
       {notice && <p role="alert">{notice}</p>}
       <div className="gridbox">
         <section aria-live="polite">
@@ -225,7 +244,9 @@ export default function Dashboard({ session }: { session: Session }) {
           </p>
         </section>
         <section aria-live="polite">
-          {finding ? (
+          {healthy ? (
+            <><h2>No critical Kubernetes issues detected.</h2><p>Cluster appears healthy.</p></>
+          ) : finding ? (
             <Finding value={finding} />
           ) : (
             <>
@@ -291,6 +312,7 @@ export default function Dashboard({ session }: { session: Session }) {
                         disabled={!!active}
                         onClick={() => {
                           setSelected(r.id);
+                          setHealthy(false);
                           setDiagnosis(null);
                           setNotice("");
                         }}

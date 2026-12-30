@@ -17,6 +17,8 @@ def collect_logs(client, pods):
     entries = []
     for pod in pods:
         for c in pod["containers"]:
+            if c["status"] in ("ImagePullBackOff", "ErrImagePull") and not c["previous_reason"]:
+                continue  # No container ever started, so there are no logs.
             if len(entries) >= 8:
                 return {"entries": entries, "truncated": True}
             name, ns = pod["name"], pod["namespace"]

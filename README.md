@@ -73,6 +73,22 @@ The backend includes kubectl v1.35.0. The default Compose stack has no cluster
 credentials. A request without cluster access returns HTTP 503 with errors.
 Use Investigate Cluster on the signed-in dashboard. Unauthenticated requests return 401.
 
+### Choose a cluster
+
+Sign in and select a context under **Kubernetes clusters**. Clicking a name starts
+an investigation immediately. **Investigate Cluster** repeats the selected target.
+Refresh after changing kubeconfig. The protected `GET /clusters` returns only
+context names. FastAPI validates `POST /investigate?context=...` against that list
+and pins every read to the selected context without switching your shell's default.
+Older clients omitting the context still use the backend default.
+
+The dashboard lists the **backend's** kubeconfig, not arbitrary browser files.
+For all local contexts, run the backend on the host with your trusted kubeconfig
+(kubectl uses KUBECONFIG or ~/.kube/config when KUBECONFIG_PATH is empty), or mount
+a read-only multi-context file as below. The Kind helper intentionally supplies
+only the demo reader. Every signed-in operator can inspect every configured
+context, so include only clusters those operators are allowed to read.
+
 ### Connect a cluster
 
 Use a trusted, self-contained kubeconfig dedicated to read-only access. It must
@@ -129,6 +145,25 @@ file mounted read-only. It does not switch your current kubectl context.
 If the cluster is recreated, first reinstall the reader permissions with
 `kubectl --context=kind-kubernetes-demo-cluster create -f infra/kind/reader.yaml`.
 The homepage health indicator checks FastAPI even if the credential has expired.
+
+### Test failures on local Kind
+
+With the Kind reader connected, a configured OpenRouter model, and jq installed,
+run `sh infra/kind/failures.sh` or append one case: `crash`, `image`, `memory`,
+or `selector`. This creates and deletes temporary namespaces on the local demo
+cluster. It uses BusyBox, a 20 MiB container limit for the memory case, and no
+pod API credentials. Run on a quiet test cluster: the model prioritizes one
+problem across **all** namespaces. Each case sends filtered evidence to OpenRouter
+and can incur usage charges.
+
+The suite calls FastAPI in a separate test process with real kubectl and model
+calls, replacing authentication and history writes only in that process. It checks
+the six progress stages, evidence and diagnosis keywords. A crash can appear as
+Error with repeated BackOff events. For hosted validation, sign in, select a
+cluster, check live steps, reload and reopen the saved result. Check another
+account cannot see it. If history reports PGRST205, verify the migration under
+supabase/migrations is applied and the table is exposed by the Data API.
+The public Supabase key is not an OpenRouter credential.
 
 ### Liveness and readiness
 

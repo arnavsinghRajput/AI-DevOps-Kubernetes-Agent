@@ -11,7 +11,8 @@ from app.core.config import settings
 class Kubectl:
     """One request, one time budget. Only internal code supplies arguments."""
 
-    def __init__(self):
+    def __init__(self, context=None):
+        self.context = context
         self.errors = []
         self.deadline = monotonic() + 60
 
@@ -24,6 +25,8 @@ class Kubectl:
         if remaining <= 0:
             return self.fail(step, "Investigation time limit reached")
         cmd = ["kubectl", "--request-timeout=6s"]
+        if self.context:
+            cmd.append("--context=" + self.context)
         if settings.kubeconfig_path:
             cmd.append("--kubeconfig=" + str(Path(settings.kubeconfig_path).expanduser()))
         logger.info("Collecting {}", step)
@@ -64,3 +67,11 @@ class Kubectl:
         except (ValueError, TypeError, KeyError):
             pass
         return self.fail(resource, "Invalid Kubernetes list response")
+
+
+def contexts():
+    client = Kubectl()
+    # Request names only. Never return kubeconfig users, servers or credentials.
+    raw = client.run("contexts", "config", "view", "-o",
+                     'jsonpath={range .contexts[*]}{.name}{"\\n"}{end}')
+    return (raw or "").splitlines(), client.errors

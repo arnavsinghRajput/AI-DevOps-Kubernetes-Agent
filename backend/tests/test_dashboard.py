@@ -73,3 +73,31 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(api.post("/investigate", headers=self.headers).status_code, 403)
         investigate.assert_not_called()
         self.write.assert_not_called()
+
+    @patch("app.kubernetes.executor.subprocess.run")
+    def test_context_is_authenticated_validated_and_pinned(self, run):
+        import subprocess
+        self.assertEqual(api.get("/clusters").status_code, 401)
+        run.assert_not_called()
+
+        def respond(cmd, **options):
+            if "config" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, "east\nwest\n", "")
+            self.assertIn("--context=west", cmd)
+            return subprocess.CompletedProcess(cmd, 0, '{"items":[]}', "")
+
+        run.side_effect = respond
+        self.assertEqual(api.get("/clusters", headers=self.headers).json()["contexts"], ["east", "west"])
+        self.assertEqual(api.post("/investigate?context=unknown", headers=self.headers).status_code, 400)
+        self.write.assert_not_called()
+        with patch.object(settings, "openrouter_model", ""):
+            result = api.post("/investigate?context=west", headers=self.headers).json()
+        self.assertEqual(result["context"], "west")
+        self.assertFalse(result["healthy"])
+        self.assertEqual(run.call_count, 8)
+
+    @patch("app.kubernetes.executor.subprocess.run", side_effect=FileNotFoundError())
+    def test_missing_kubectl(self, run):
+        result = api.get("/clusters", headers=self.headers)
+        self.assertEqual(result.status_code, 503)
+        self.assertIn("kubeconfig", result.json()["detail"])

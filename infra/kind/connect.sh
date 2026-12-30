@@ -16,7 +16,7 @@ cat > "$tmp" <<YAML
 apiVersion: v1
 kind: Config
 clusters:
-- name: kind
+- name: $context
   cluster:
     server: https://kubernetes-demo-cluster-control-plane:6443
     certificate-authority-data: $encoded
@@ -25,11 +25,11 @@ users:
   user:
     token: $token
 contexts:
-- name: investigation
+- name: $context
   context:
-    cluster: kind
+    cluster: $context
     user: reader
-current-context: investigation
+current-context: $context
 YAML
 unset token
 mv "$tmp" "$KUBECONFIG_PATH"

@@ -222,3 +222,18 @@ th {
     display: none;
   }
 }
+.clusters { padding: 20px 26px; margin: 20px 0; }
+.context {
+  margin: 12px 10px 0 0;
+  padding: 9px 14px;
+  max-width: 100%;
+  background: white;
+  color: #334762;
+  border: 1px solid #ccd7e6;
+  overflow-wrap: anywhere;
+}
+.context[aria-pressed=true], .context:hover:not(:disabled) {
+  border-color: #2356cf;
+  background: #eef4ff;
+  color: #1947b5;
+}
